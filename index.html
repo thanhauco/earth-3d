@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive 3D Earth - Rotation & Position Viewer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            overflow: hidden; 
+            background: #000; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+        }
+        #canvas-container { width: 100vw; height: 100vh; }
+        canvas { display: block; }
+
+        /* Info Panel */
+        #info-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(100, 140, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            min-width: 300px;
+            z-index: 10;
+            transition: opacity 0.5s, transform 0.5s;
+        }
+        #info-panel.auto-hide {
+            opacity: 0.15;
+            transform: translateX(-260px);
+            pointer-events: none;
+        }
+        #info-panel.auto-hide:hover {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+        }
+        #info-panel h2 {
+            font-size: 18px;
+            margin-bottom: 12px;
+            color: #7eb8ff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            font-size: 14px;
+        }
+        .info-label { color: #8899bb; }
+        .info-value { color: #d0e0ff; font-weight: 500; }
+
+        /* Search Panel */
+        #search-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(100, 140, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            min-width: 320px;
+            z-index: 10;
+            transition: opacity 0.5s, transform 0.5s;
+        }
+        #search-panel.auto-hide {
+            opacity: 0.15;
+            transform: translateX(260px);
+            pointer-events: none;
+        }
+        #search-panel.auto-hide:hover,
+        #search-panel.auto-hide:focus-within {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+        }
+        #search-panel h2 {
+            font-size: 18px;
+            margin-bottom: 12px;
+            color: #7eb8ff;
+        }
+        #city-search {
+            width: 100%;
+            padding: 10px 14px;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(100, 140, 255, 0.3);
+            border-radius: 8px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        #city-search:focus { border-color: rgba(100, 180, 255, 0.7); }
+        #city-search::placeholder { color: #556; }
+        #search-results {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .search-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 13px;
+            transition: background 0.15s;
+        }
+        .search-item:hover { background: rgba(100, 140, 255, 0.2); }
+        #city-info {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Solar Analysis Panel */
+        #solar-panel {
+            position: fixed;
+            top: 20px;
+            right: 360px;
+            background: rgba(10, 15, 30, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 180, 60, 0.35);
+            border-radius: 12px;
+            padding: 20px;
+            width: 340px;
+            z-index: 10;
+            display: none;
+        }
+        #solar-panel.visible { display: block; }
+        #solar-panel h2 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #ffcc66;
+        }
+        #sky-dome-canvas {
+            width: 100%;
+            height: 200px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        #sun-path-canvas {
+            width: 100%;
+            height: 120px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        .solar-meter {
+            margin: 8px 0;
+        }
+        .meter-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 3px;
+        }
+        .meter-label span:first-child { color: #8899bb; }
+        .meter-label span:last-child { font-weight: 600; }
+        .meter-bar {
+            height: 8px;
+            background: rgba(255,255,255,0.08);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .meter-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.4s ease;
+        }
+        .sunrise-sunset {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            font-size: 13px;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+        }
+        .sunrise-sunset .label { color: #8899bb; font-size: 11px; }
+        .sunrise-sunset .value { font-weight: 600; }
+        .heat-assessment {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        /* Timeline Control */
+        #timeline {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 15, 30, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(100, 140, 255, 0.3);
+            border-radius: 12px;
+            padding: 16px 24px;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            min-width: 600px;
+        }
+        #timeline label { font-size: 13px; color: #8899bb; white-space: nowrap; }
+        #date-slider, #time-slider {
+            flex: 1;
+            -webkit-appearance: none;
+            height: 4px;
+            background: rgba(100, 140, 255, 0.3);
+            border-radius: 2px;
+            outline: none;
+        }
+        #date-slider::-webkit-slider-thumb, #time-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px; height: 16px;
+            background: #5090ff;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .slider-group { display: flex; align-items: center; gap: 8px; flex: 1; }
+        .slider-value { font-size: 12px; color: #aabbdd; min-width: 80px; text-align: center; }
+        #btn-now {
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #3060cc, #5090ff);
+            border: none;
+            border-radius: 6px;
+            color: #fff;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: opacity 0.2s;
+        }
+        #btn-now:hover { opacity: 0.85; }
+
+        /* Marker tooltip */
+        #marker-tooltip {
+            position: fixed;
+            display: none;
+            background: rgba(10, 15, 30, 0.92);
+            border: 1px solid rgba(100, 180, 255, 0.5);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Sun direction indicator */
+        #sun-indicator {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            color: #8899bb;
+            text-align: center;
+        }
+
+        /* Heatmap controls */
+        #heatmap-controls {
+            position: fixed;
+            bottom: 80px;
+            left: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 180, 60, 0.3);
+            border-radius: 10px;
+            padding: 12px 16px;
+            z-index: 10;
+        }
+        #heatmap-controls label {
+            font-size: 12px;
+            color: #ccaa66;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            margin-bottom: 6px;
+        }
+        #heatmap-controls input[type="checkbox"] {
+            accent-color: #ff8844;
+        }
+        .heat-scale {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+        }
+        .heat-scale-bar {
+            height: 10px;
+            flex: 1;
+            border-radius: 5px;
+            background: linear-gradient(90deg,
+                rgb(13,0,51),
+                rgb(0,26,128),
+                rgb(0,102,179),
+                rgb(26,179,77),
+                rgb(230,230,26),
+                rgb(255,140,0),
+                rgb(255,38,0),
+                rgb(255,153,128)
+            );
+        }
+        .heat-scale-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            color: #8899aa;
+            margin-top: 2px;
+        }
+
+        /* Legend */
+        .legend {
+            position: fixed;
+            bottom: 90px;
+            right: 20px;
+            font-size: 11px;
+            color: #667;
+        }
+        .legend div { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+        .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <div id="info-panel">
+        <h2>🌍 Earth Position</h2>
+        <div class="info-row">
+            <span class="info-label">Date</span>
+            <span class="info-value" id="info-date">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">UTC Time</span>
+            <span class="info-value" id="info-time">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Day of Year</span>
+            <span class="info-value" id="info-doy">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Earth Rotation</span>
+            <span class="info-value" id="info-rotation">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Axial Tilt</span>
+            <span class="info-value" id="info-tilt">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Season (N. Hem.)</span>
+            <span class="info-value" id="info-season">-</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Sub-solar Point</span>
+            <span class="info-value" id="info-subsolar">-</span>
+        </div>
+    </div>
+
+    <div id="search-panel">
+        <h2>🔍 Find a City</h2>
+        <input type="text" id="city-search" placeholder="Type a city name..." autocomplete="off">
+        <div id="search-results"></div>
+        <div id="city-info"></div>
+    </div>
+
+    <div id="solar-panel">
+        <h2>☀️ Live Sunlight Analysis</h2>
+        <canvas id="sky-dome-canvas"></canvas>
+        <canvas id="sun-path-canvas"></canvas>
+        <div id="solar-times"></div>
+        <div id="solar-meters"></div>
+        <div id="heat-assessment-box"></div>
+    </div>
+
+    <div id="timeline">
+        <button id="btn-now">Now</button>
+        <div class="slider-group">
+            <label>Date:</label>
+            <input type="range" id="date-slider" min="0" max="365" value="0">
+            <span class="slider-value" id="date-value"></span>
+        </div>
+        <div class="slider-group">
+            <label>Time:</label>
+            <input type="range" id="time-slider" min="0" max="1439" value="0">
+            <span class="slider-value" id="time-value"></span>
+        </div>
+    </div>
+
+    <div id="heatmap-controls">
+        <label>
+            <input type="checkbox" id="heatmap-toggle" checked>
+            🌡️ Sunlight Density Overlay
+        </label>
+        <div class="heat-scale">
+            <span style="font-size:9px;color:#6688aa;">Cold</span>
+            <div class="heat-scale-bar"></div>
+            <span style="font-size:9px;color:#ff6644;">Hot</span>
+        </div>
+        <div class="heat-scale-labels">
+            <span>0 W/m²</span>
+            <span>~500</span>
+            <span>~1000+</span>
+        </div>
+    </div>
+
+    <div id="marker-tooltip"></div>
+
+    <div class="legend">
+        <div><span class="legend-dot" style="background:#ff4444;"></span> Selected city</div>
+        <div><span class="legend-dot" style="background:#ffcc00;"></span> Sub-solar point (sun overhead)</div>
+        <div><span class="legend-dot" style="background:#ff6633;"></span> Terminator (day/night line)</div>
+        <div>☀️ Rays → Sunlight direction</div>
+        <div style="margin-top:4px;color:#556;">Hover globe for coordinates</div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="app.js"></script>
+</body>
+</html>
